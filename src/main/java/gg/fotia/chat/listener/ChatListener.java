@@ -184,18 +184,23 @@ public class ChatListener implements Listener {
             recipients = new HashSet<>(onlinePlayers);
         }
 
-        // 同一条消息的发送者上下文相同，仅按接收者语言渲染一次。
-        Map<String, Component> localizedMessages = new HashMap<>();
-        localizedMessages.put(plugin.getMessageManager().getLocale(null), defaultFormattedMessage);
+        record AudienceFormat(String locale, String senderName) {}
+        Map<AudienceFormat, Component> localizedMessages = new HashMap<>();
+        localizedMessages.put(new AudienceFormat(plugin.getMessageManager().getLocale(null),
+                gg.fotia.chat.api.PlayerPreferences.visibleName(null, player.getUniqueId(), player.getName())), defaultFormattedMessage);
         for (Player recipient : recipients) {
             if (channelManager.hasChannelPermission(recipient, finalChannel)
                     && gg.fotia.chat.api.PlayerPreferences.allows(recipient, "fotiachat", "chat.public", player.getUniqueId())
                     && !ignoreManager.isIgnoring(recipient.getUniqueId(), player.getUniqueId())) {
                 String locale = plugin.getMessageManager().getLocale(recipient);
-                Component localizedMessage = localizedMessages.computeIfAbsent(locale, ignored ->
-                        chatFormatter.formatPreparedMessage(player, finalChannel,
-                                mentionManager.render(player, mentions, recipient).component(), recipient));
-                recipient.sendMessage(gg.fotia.chat.api.PlayerPreferences.display(recipient, localizedMessage));
+                var audience = new AudienceFormat(locale,
+                        gg.fotia.chat.api.PlayerPreferences.visibleName(recipient, player.getUniqueId(), player.getName()));
+                Component localizedMessage = mentions.matches().isEmpty()
+                        ? localizedMessages.computeIfAbsent(audience, ignored ->
+                            chatFormatter.formatPreparedMessage(player, finalChannel, preparedMessage, recipient))
+                        : chatFormatter.formatPreparedMessage(player, finalChannel,
+                            mentionManager.render(player, mentions, recipient).component(), recipient);
+                recipient.sendMessage(localizedMessage);
                 if (mentionResult.mentionedPlayers().contains(recipient.getUniqueId())
                         && gg.fotia.chat.api.PlayerPreferences.allows(recipient, "fotiachat", "chat.mention", player.getUniqueId())) {
                     mentionManager.notify(recipient);

@@ -1,5 +1,6 @@
 package gg.fotia.chat.itemdisplay;
 
+import gg.fotia.vision.api.FotiaVisionMenus;
 import gg.fotia.chat.FotiaChat;
 import gg.fotia.chat.util.MessageUtil;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -69,6 +70,8 @@ public class ItemDisplayGuiManager {
     }
 
     public void openHandItemGui(Player viewer, ItemSnapshot snapshot) {
+        if (viewer.getServer().getPluginManager().isPluginEnabled("FotiaVision")
+                && FotiaVisionMenus.tryOpen(plugin, viewer, "display-hand", snapshot.id().toString(), snapshot.playerId().toString())) return;
         String title = resolveTitle(viewer, handTitleKey, handTitle, snapshot);
         int size = Math.max(9, handLayout.size() * 9);
         ItemDisplayHolder holder = new ItemDisplayHolder(snapshot.id());
@@ -80,6 +83,8 @@ public class ItemDisplayGuiManager {
     }
 
     public void openInventoryGui(Player viewer, ItemSnapshot snapshot) {
+        if (viewer.getServer().getPluginManager().isPluginEnabled("FotiaVision")
+                && FotiaVisionMenus.tryOpen(plugin, viewer, "display-inventory", snapshot.id().toString(), snapshot.playerId().toString())) return;
         String title = resolveTitle(viewer, invTitleKey, invTitle, snapshot);
         int size = invLayout.size() * 9;
         ItemDisplayHolder holder = new ItemDisplayHolder(snapshot.id());
@@ -91,6 +96,8 @@ public class ItemDisplayGuiManager {
     }
 
     public void openEnderchestGui(Player viewer, ItemSnapshot snapshot) {
+        if (viewer.getServer().getPluginManager().isPluginEnabled("FotiaVision")
+                && FotiaVisionMenus.tryOpen(plugin, viewer, "display-enderchest", snapshot.id().toString(), snapshot.playerId().toString())) return;
         String title = resolveTitle(viewer, ecTitleKey, ecTitle, snapshot);
         int size = ecLayout.size() * 9;
         ItemDisplayHolder holder = new ItemDisplayHolder(snapshot.id());

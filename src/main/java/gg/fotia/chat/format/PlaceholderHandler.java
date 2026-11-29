@@ -30,7 +30,8 @@ public class PlaceholderHandler {
             return text;
         }
 
-        String result = PlaceholderAPI.setPlaceholders(player, text);
+        String result = gg.fotia.basictool.bridge.PaperNickBridge.withDisplayPlaceholders(
+                player == null ? null : player.getUniqueId(), () -> PlaceholderAPI.setPlaceholders(player, text));
         // 将PAPI返回的旧版颜色代码转换为MiniMessage格式
         return LegacyColorConverter.convertToMiniMessage(result);
     }

@@ -35,6 +35,15 @@ public final class PlayerPreferences {
         });
         return future;
     }
+    public static String visibleName(Player viewer, UUID subject, String fallback) {
+        return subject == null ? PaperNickBridge.forViewer("FotiaChat", viewer, fallback)
+                : PaperNickBridge.name("FotiaChat", viewer, subject, fallback);
+    }
+
+    public static <T> T withDisplayPlaceholders(Player player, java.util.function.Supplier<T> query) {
+        return PaperNickBridge.withDisplayPlaceholders(player == null ? null : player.getUniqueId(), query);
+    }
+
     public static String display(Player viewer, String text) { return PaperNickBridge.forViewer("FotiaChat", viewer, text); }
     public static String anonymous(String text) { return PaperNickBridge.redact("FotiaChat", text); }
     public static net.kyori.adventure.text.Component display(Player viewer, net.kyori.adventure.text.Component text) { return PaperNickBridge.forViewer("FotiaChat", viewer, text); }

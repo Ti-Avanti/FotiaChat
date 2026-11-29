@@ -89,7 +89,7 @@ public class ChatFormatter {
     }
 
     public Component formatPreparedMessage(Player player, Channel channel, Component messageComponent, Player viewer) {
-        return format(playerContext(player), localizedChannel(channel, viewer), messageComponent);
+        return format(playerContext(player, viewer), localizedChannel(channel, viewer), messageComponent);
     }
 
     public Component format(VirtualChatSender sender, Channel channel, Component messageComponent) {
@@ -110,8 +110,13 @@ public class ChatFormatter {
     }
 
     private SenderContext playerContext(Player player) {
-        return SenderContext.fromPlayer(player)
-                .withAdditionalPlaceholders(plugin.resolveChatPlaceholders(player));
+        return playerContext(player, null);
+    }
+
+    private SenderContext playerContext(Player player, Player viewer) {
+        return SenderContext.fromPlayer(player, viewer).withAdditionalPlaceholders(
+                gg.fotia.basictool.bridge.PaperNickBridge.withDisplayPlaceholders(player.getUniqueId(),
+                        () -> plugin.resolveChatPlaceholders(player)));
     }
 
     private Component format(SenderContext sender, Channel channel, String message) {
@@ -151,13 +156,6 @@ public class ChatFormatter {
     }
 
     private Component formatInternal(SenderContext sender, Channel channel, String formatTemplate, Component messageComponent) {
-        if (gg.fotia.basictool.bridge.PaperNickBridge.active("FotiaChat", sender.uniqueId())) {
-            String anonymous = gg.fotia.basictool.bridge.PaperNickBridge.chatFormat("FotiaChat", sender.uniqueId(), formatTemplate)
-                    .replace("{channel}", channel.getName()).replace("{message}", "<nick_message>");
-            return miniMessage.deserialize("<!i>" + LegacyColorConverter.convertToMiniMessage(anonymous),
-                    net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.component("nick_message",
-                            messageComponent == null ? Component.empty() : messageComponent));
-        }
         Component processedMessage = messageComponent == null ? Component.empty() : messageComponent;
 
         if (channel.hasSegmentConfigs()) {
@@ -488,13 +486,18 @@ public class ChatFormatter {
         }
 
         private static SenderContext fromPlayer(Player player) {
+            return fromPlayer(player, null);
+        }
+
+        private static SenderContext fromPlayer(Player player, Player viewer) {
             Objects.requireNonNull(player, "player");
+            String name = gg.fotia.chat.api.PlayerPreferences.visibleName(viewer, player.getUniqueId(), player.getName());
             return new SenderContext(
                     player,
                     player.getUniqueId(),
-                    gg.fotia.basictool.bridge.PaperNickBridge.name("FotiaChat", player),
-                    // 使用真实显示名（昵称插件设置的 displayName），而不是原始用户名
-                    PlainTextComponentSerializer.plainText().serialize(player.displayName()),
+                    name,
+                    gg.fotia.basictool.bridge.PaperNickBridge.active("FotiaChat", player.getUniqueId())
+                            ? name : PlainTextComponentSerializer.plainText().serialize(player.displayName()),
                     player.getLocation(),
                     Map.of()
             );

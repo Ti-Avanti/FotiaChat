@@ -1,5 +1,6 @@
 package gg.fotia.chat.menu;
 
+import gg.fotia.vision.api.FotiaVisionMenus;
 import gg.fotia.chat.FotiaChat;
 import gg.fotia.chat.color.ChatColor;
 import gg.fotia.chat.util.MessageUtil;
@@ -98,6 +99,9 @@ public class MenuManager {
         if (menu == null) {
             return false;
         }
+        if (player.getServer().getPluginManager().isPluginEnabled("FotiaVision")
+                && (menuId.equals("color-menu") ? VisionColorChoices.open(plugin, player)
+                    : FotiaVisionMenus.tryOpen(plugin, player, menuId))) return true;
         if (menuId.equals("color-menu") && colorOptions != null && colorOptions.futureUi()
                 && !bridgeUnavailable && plugin.getServer().getPluginManager().isPluginEnabled("FutureUI")) {
             try {
@@ -202,7 +206,7 @@ public class MenuManager {
             case "refresh" -> {
                 // 刷新当前菜单
                 if (player.getOpenInventory().getTopInventory().getHolder() instanceof Menu menu) {
-                    menu.open(player);
+                    openMenu(player, menu.getId());
                 }
             }
         }

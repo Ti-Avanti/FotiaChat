@@ -27,6 +27,7 @@
     </repositories>
 
     <dependencies>
+        <dependency><groupId>gg.fotia.vision</groupId><artifactId>fotiavision-api</artifactId><version>3.5.0</version><scope>provided</scope></dependency>
         <dependency>
             <groupId>gg.fotia</groupId>
             <artifactId>FutureUI</artifactId>

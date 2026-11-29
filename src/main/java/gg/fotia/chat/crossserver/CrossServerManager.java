@@ -148,7 +148,7 @@ public class CrossServerManager {
                 if (message.getSenderName() == null || message.getSenderName().isEmpty()) {
                     player.sendMessage(gg.fotia.chat.api.PlayerPreferences.display(player, CrossServerChatCodec.decode(message.getMessage())));
                 } else {
-                    player.sendMessage(gg.fotia.chat.api.PlayerPreferences.display(player, buildLocalizedChatMessage(player, channel, message)));
+                    player.sendMessage(buildLocalizedChatMessage(player, channel, message));
                 }
             }
         }
@@ -160,7 +160,7 @@ public class CrossServerManager {
         String format = plugin.getMessageManager().getRaw(viewer, "crossserver.chat-format")
                 .replace("{server}", escapeMiniMessage(message.getServerName()))
                 .replace("{channel}", escapeMiniMessage(localizedChannel.getName()))
-                .replace("{player}", escapeMiniMessage(message.getSenderName()))
+                .replace("{player}", escapeMiniMessage(gg.fotia.chat.api.PlayerPreferences.visibleName(viewer, message.getSenderUuid(), message.getSenderName())))
                 .replace("{message}", CROSS_SERVER_MESSAGE_MARKER);
         Component trustedFormat = MessageUtil.parse(format, viewer);
         Component untrustedMessage = CrossServerChatCodec.decode(message.getMessage());
