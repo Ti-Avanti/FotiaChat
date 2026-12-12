@@ -44,6 +44,7 @@ public class FotiaChat extends JavaPlugin {
     private MessageManager messageManager;
     private ChannelManager channelManager;
     private ChatFormatter chatFormatter;
+    private ChatListener chatListener;
     private ColorManager colorManager;
     private FilterManager filterManager;
     private MuteManager muteManager;
@@ -134,7 +135,8 @@ public class FotiaChat extends JavaPlugin {
         this.updateChecker = new UpdateChecker(this);
 
         // 注册监听器
-        getServer().getPluginManager().registerEvents(new ChatListener(this), this);
+        chatListener = new ChatListener(this);
+        getServer().getPluginManager().registerEvents(chatListener, this);
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
         getServer().getPluginManager().registerEvents(new MenuListener(this), this);
 
@@ -424,6 +426,7 @@ public class FotiaChat extends JavaPlugin {
     public void reload() {
         gg.fotia.chat.util.MessageUtil.refreshIntegrationCache();
         configManager.loadConfig();
+        chatListener.refreshMentions();
         messageManager.loadMessages();
         channelManager.loadChannels();
         colorManager.load();

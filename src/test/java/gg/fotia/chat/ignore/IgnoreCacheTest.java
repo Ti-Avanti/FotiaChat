@@ -61,4 +61,19 @@ class IgnoreCacheTest {
         ));
         assertTrue(cache.contains(owner, target));
     }
+    @Test
+    void changingOneOwnerKeepsOtherListsAndPreviouslyReadEntriesIntact() {
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var target = UUID.randomUUID();
+        var cache = new IgnoreCache();
+        cache.add(first, target, "One");
+        cache.add(second, target, "Two");
+        var previous = cache.entries(first);
+        cache.remove(first, target);
+        assertEquals(1, cache.ownerCount());
+        assertEquals(List.of("Two"), cache.names(second));
+        assertEquals(List.of(new IgnoreCache.Entry(first, target, "One")), previous);
+        assertFalse(cache.contains(first, target));
+    }
 }

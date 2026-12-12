@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MentionMatcherTest {
 
@@ -72,5 +74,28 @@ class MentionMatcherTest {
                 new MentionMatcher.Match(0, 7, "Alex_2"),
                 new MentionMatcher.Match(8, 12, "Alex")
         ), matches);
+    }
+    @Test
+    void compiledNamesRemainReusableAcrossMessages() {
+        var matcher = MentionMatcher.compile(List.of("Alice", "Bob"), true);
+        assertEquals(List.of(new MentionMatcher.Match(0, 6, "Alice")), matcher.find("@aLice"));
+        assertEquals(List.of(), matcher.find("AliceTwo"));
+        assertEquals(List.of(new MentionMatcher.Match(0, 3, "Bob")), matcher.find("bob"));
+        assertEquals(List.of(), MentionMatcher.compile(List.of("Alice"), false).find("Alice"));
+        assertEquals(List.of(), MentionMatcher.compile(List.of(), true).find("@Alice"));
+    }
+    @Test
+    void leadingMentionRequiresAnExactOnlineName() {
+        for (boolean bare : List.of(true, false)) {
+            var matcher = MentionMatcher.compile(List.of("Alice", "Alice_2"), bare);
+            assertTrue(matcher.startsWithMention("@aLiCe 你好"));
+            assertTrue(matcher.startsWithMention("@Alice_2，收到"));
+            assertFalse(matcher.startsWithMention("@Alice_22"));
+            assertFalse(matcher.startsWithMention("@ Alice"));
+            assertFalse(matcher.startsWithMention("@unknown"));
+            assertFalse(matcher.startsWithMention("Alice"));
+            assertFalse(matcher.startsWithMention("hello @Alice"));
+            assertFalse(matcher.startsWithMention("@@Alice"));
+        }
     }
 }

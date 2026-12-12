@@ -44,6 +44,7 @@ public class ChatListener implements Listener {
     private final ChatFormatter chatFormatter;
     private final IgnoreManager ignoreManager;
     private final MentionManager mentionManager;
+    private AutoCloseable nickSubscription;
 
     public ChatListener(FotiaChat plugin) {
         this.plugin = plugin;
@@ -51,6 +52,36 @@ public class ChatListener implements Listener {
         this.chatFormatter = plugin.getChatFormatter();
         this.ignoreManager = plugin.getIgnoreManager();
         this.mentionManager = new MentionManager(plugin);
+        refreshMentions();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) { mentionManager.invalidate(); }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) { mentionManager.invalidate(); }
+
+    @EventHandler
+    public void onEnable(org.bukkit.event.server.PluginEnableEvent event) {
+        if ("BasicTool".equals(event.getPlugin().getName())) refreshMentions();
+    }
+
+    @EventHandler
+    public void onDisable(org.bukkit.event.server.PluginDisableEvent event) {
+        if (event.getPlugin() == plugin || "BasicTool".equals(event.getPlugin().getName())) closeSubscription();
+    }
+
+    public void refreshMentions() {
+        closeSubscription();
+        nickSubscription = gg.fotia.basictool.bridge.PaperNickBridge.onChange(plugin, id -> mentionManager.invalidate());
+    }
+
+    private void closeSubscription() {
+        mentionManager.invalidate();
+        if (nickSubscription == null) return;
+        try { nickSubscription.close(); }
+        catch (Exception error) { plugin.getLogger().warning("取消昵称监听失败: " + error.getMessage()); }
+        nickSubscription = null;
     }
 
     /**
@@ -86,7 +117,7 @@ public class ChatListener implements Listener {
             return;
         }
 
-        Channel channel = checkShortcut(message);
+        Channel channel = checkShortcut(player, message);
         if (channel != null) {
             int contentStart = channel.getShortcut().length();
             while (contentStart < message.length() && Character.isWhitespace(message.charAt(contentStart))) {
@@ -168,7 +199,7 @@ public class ChatListener implements Listener {
             return;
         }
         List<Player> onlinePlayers = List.copyOf(Bukkit.getOnlinePlayers());
-        MentionPlan mentions = mentionManager.prepare(player, preparedMessage, onlinePlayers);
+        MentionPlan mentions = mentionManager.prepareOnline(player, preparedMessage, onlinePlayers);
         MentionManager.Result mentionResult = mentionManager.render(player, mentions, null);
         defaultFormattedMessage = chatFormatter.formatPreparedMessage(
                 player,
@@ -228,10 +259,15 @@ public class ChatListener implements Listener {
         return message.replace("\\", "\\\\").replace("<", "\\<");
     }
 
-    private Channel checkShortcut(String message) {
+    private Channel checkShortcut(Player sender, String message) {
         for (Channel channel : channelManager.getAllChannels()) {
             String shortcut = channel.getShortcut();
             if (shortcut != null && !shortcut.isEmpty() && message.startsWith(shortcut)) {
+                // 保留有权使用该频道的玩家原有路由，只为无频道权限的明确在线艾特消除冲突。
+                if ("@".equals(shortcut) && !channelManager.hasChannelPermission(sender, channel)
+                        && mentionManager.startsWithOnlineMention(sender, message, Bukkit.getOnlinePlayers())) {
+                    return null;
+                }
                 return channel;
             }
         }

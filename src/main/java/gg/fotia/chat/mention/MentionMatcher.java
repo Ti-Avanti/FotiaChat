@@ -23,13 +23,17 @@ public final class MentionMatcher {
             return List.of();
         }
 
+        return compile(onlinePlayerNames, detectBarePlayerNames).find(message);
+    }
+
+    static Compiled compile(Collection<String> onlinePlayerNames, boolean detectBarePlayerNames) {
         Map<String, String> canonicalNames = new LinkedHashMap<>();
         onlinePlayerNames.stream()
                 .filter(name -> name != null && !name.isEmpty())
                 .sorted(Comparator.comparingInt(String::length).reversed())
                 .forEach(name -> canonicalNames.putIfAbsent(name.toLowerCase(Locale.ROOT), name));
         if (canonicalNames.isEmpty()) {
-            return List.of();
+            return new Compiled(Map.of(), null);
         }
 
         String nameAlternation = canonicalNames.values().stream()
@@ -40,17 +44,28 @@ public final class MentionMatcher {
                 ? explicitMention + "|(?<![A-Za-z0-9_@])(" + nameAlternation + ")(?![A-Za-z0-9_])"
                 : explicitMention;
 
-        Matcher matcher = Pattern.compile(expression, Pattern.CASE_INSENSITIVE).matcher(message);
-        List<Match> matches = new ArrayList<>();
-        while (matcher.find()) {
-            String matchedName = matcher.group(1);
-            if (matchedName == null && matcher.groupCount() >= 2) {
-                matchedName = matcher.group(2);
-            }
-            String canonicalName = canonicalNames.get(matchedName.toLowerCase(Locale.ROOT));
-            matches.add(new Match(matcher.start(), matcher.end(), canonicalName));
+        return new Compiled(Map.copyOf(canonicalNames), Pattern.compile(expression, Pattern.CASE_INSENSITIVE));
+    }
+
+    record Compiled(Map<String, String> canonicalNames, Pattern pattern) {
+        boolean startsWithMention(String message) {
+            return pattern != null && message.startsWith("@") && pattern.matcher(message).lookingAt();
         }
-        return List.copyOf(matches);
+
+        List<Match> find(String message) {
+            if (pattern == null || message.isEmpty()) return List.of();
+            Matcher matcher = pattern.matcher(message);
+            List<Match> matches = new ArrayList<>();
+            while (matcher.find()) {
+                String matchedName = matcher.group(1);
+                if (matchedName == null && matcher.groupCount() >= 2) {
+                    matchedName = matcher.group(2);
+                }
+                String canonicalName = canonicalNames.get(matchedName.toLowerCase(Locale.ROOT));
+                matches.add(new Match(matcher.start(), matcher.end(), canonicalName));
+            }
+            return List.copyOf(matches);
+        }
     }
 
     public record Match(int start, int end, String playerName) {

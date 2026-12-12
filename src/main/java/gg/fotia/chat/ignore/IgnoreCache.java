@@ -6,13 +6,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 屏蔽关系的读优化快照缓存。
  */
 final class IgnoreCache {
 
-    private volatile Map<UUID, Map<UUID, String>> state = Map.of();
+    private volatile Map<UUID, Map<UUID, String>> state = new ConcurrentHashMap<>();
     private volatile long revision;
 
     synchronized void replace(Collection<Entry> entries) {
@@ -43,24 +44,26 @@ final class IgnoreCache {
     }
 
     synchronized void add(UUID owner, UUID target, String name) {
-        Map<UUID, LinkedHashMap<UUID, String>> mutable = copyState();
-        mutable.computeIfAbsent(owner, ignored -> new LinkedHashMap<>()).put(target, safeName(name));
-        state = freeze(mutable);
-        revision++;
+        var ignored = new LinkedHashMap<>(state.getOrDefault(owner, Map.of()));
+        ignored.put(target, safeName(name));
+        publish(owner, ignored);
     }
 
     synchronized void remove(UUID owner, UUID target) {
-        Map<UUID, LinkedHashMap<UUID, String>> mutable = copyState();
-        Map<UUID, String> ignored = mutable.get(owner);
-        if (ignored == null) {
+        var existing = state.get(owner);
+        if (existing == null || !existing.containsKey(target)) {
             revision++;
             return;
         }
+        var ignored = new LinkedHashMap<>(existing);
         ignored.remove(target);
-        if (ignored.isEmpty()) {
-            mutable.remove(owner);
-        }
-        state = freeze(mutable);
+        publish(owner, ignored);
+    }
+
+    // 仅读写目标玩家的不可变子表。批量刷新仍通过一次 volatile 替换发布。
+    private void publish(UUID owner, Map<UUID, String> ignored) {
+        if (ignored.isEmpty()) state.remove(owner);
+        else state.put(owner, Map.copyOf(ignored));
         revision++;
     }
 
@@ -95,16 +98,10 @@ final class IgnoreCache {
         return state.size();
     }
 
-    private Map<UUID, LinkedHashMap<UUID, String>> copyState() {
-        Map<UUID, LinkedHashMap<UUID, String>> copy = new LinkedHashMap<>();
-        state.forEach((owner, ignored) -> copy.put(owner, new LinkedHashMap<>(ignored)));
-        return copy;
-    }
-
     private Map<UUID, Map<UUID, String>> freeze(Map<UUID, LinkedHashMap<UUID, String>> source) {
-        Map<UUID, Map<UUID, String>> frozen = new LinkedHashMap<>();
+        Map<UUID, Map<UUID, String>> frozen = new ConcurrentHashMap<>();
         source.forEach((owner, ignored) -> frozen.put(owner, Map.copyOf(ignored)));
-        return Map.copyOf(frozen);
+        return frozen;
     }
 
     private String safeName(String name) {

@@ -141,20 +141,23 @@ public class CrossServerManager {
 
         String permission = channel.getPermission();
         UUID senderUuid = message.getSenderUuid();
+        Component decoded = null;
         for (Player player : Bukkit.getOnlinePlayers()) {
             if ((permission == null || permission.isEmpty() || player.hasPermission(permission))
                     && gg.fotia.chat.api.PlayerPreferences.allows(player, "fotiachat", "chat.public", senderUuid)
                     && (senderUuid == null || !plugin.getIgnoreManager().isIgnoring(player.getUniqueId(), senderUuid))) {
+                if (decoded == null) decoded = CrossServerChatCodec.decode(message.getMessage());
                 if (message.getSenderName() == null || message.getSenderName().isEmpty()) {
-                    player.sendMessage(gg.fotia.chat.api.PlayerPreferences.display(player, CrossServerChatCodec.decode(message.getMessage())));
+                    player.sendMessage(gg.fotia.chat.api.PlayerPreferences.display(player, decoded));
                 } else {
-                    player.sendMessage(buildLocalizedChatMessage(player, channel, message));
+                    player.sendMessage(buildLocalizedChatMessage(player, channel, message, decoded));
                 }
             }
         }
     }
 
-    private Component buildLocalizedChatMessage(Player viewer, Channel channel, CrossServerMessage message) {
+    private Component buildLocalizedChatMessage(Player viewer, Channel channel, CrossServerMessage message,
+                                                Component untrustedMessage) {
         Channel localizedChannel = channel.localized(text ->
                 plugin.getMessageManager().resolveConfigured(viewer, text));
         String format = plugin.getMessageManager().getRaw(viewer, "crossserver.chat-format")
@@ -163,7 +166,6 @@ public class CrossServerManager {
                 .replace("{player}", escapeMiniMessage(gg.fotia.chat.api.PlayerPreferences.visibleName(viewer, message.getSenderUuid(), message.getSenderName())))
                 .replace("{message}", CROSS_SERVER_MESSAGE_MARKER);
         Component trustedFormat = MessageUtil.parse(format, viewer);
-        Component untrustedMessage = CrossServerChatCodec.decode(message.getMessage());
         return trustedFormat.replaceText(builder -> builder
                 .matchLiteral(CROSS_SERVER_MESSAGE_MARKER)
                 .replacement(untrustedMessage));

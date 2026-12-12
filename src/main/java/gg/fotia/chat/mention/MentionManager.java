@@ -10,6 +10,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 public class MentionManager {
@@ -27,6 +29,31 @@ public class MentionManager {
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
     private final PlainTextComponentSerializer plainText = PlainTextComponentSerializer.plainText();
     private String warnedInvalidSound;
+    private final AtomicLong revision = new AtomicLong();
+    private Index cached;
+
+    private record Index(long revision, int count, boolean bareNames, Map<String, UUID> ids,
+                         MentionMatcher.Compiled matcher) {}
+
+    public void invalidate() {
+        revision.incrementAndGet();
+    }
+
+    private Index index(Collection<? extends Player> players, boolean bareNames, boolean useCache) {
+        long current = revision.get();
+        if (useCache && cached != null && cached.revision() == current
+                && cached.count() == players.size() && cached.bareNames() == bareNames) return cached;
+
+        Map<String, UUID> ids = new LinkedHashMap<>();
+        List<String> names = new ArrayList<>(players.size());
+        for (Player player : players) {
+            String name = gg.fotia.basictool.bridge.PaperNickBridge.name("FotiaChat", player);
+            if (ids.putIfAbsent(name.toLowerCase(Locale.ROOT), player.getUniqueId()) == null) names.add(name);
+        }
+        Index index = new Index(current, players.size(), bareNames, Map.copyOf(ids), MentionMatcher.compile(names, bareNames));
+        if (useCache) cached = index;
+        return index;
+    }
 
     public MentionManager(FotiaChat plugin) {
         this.plugin = plugin;
@@ -41,6 +68,15 @@ public class MentionManager {
     }
 
     public MentionPlan prepare(Player sender, Component message, Collection<? extends Player> onlinePlayers) {
+        return prepare(sender, message, onlinePlayers, false);
+    }
+
+    // 仅用于由进退服、改名事件维护的完整在线名单。外部调用可传入任意玩家子集。
+    public MentionPlan prepareOnline(Player sender, Component message, Collection<? extends Player> onlinePlayers) {
+        return prepare(sender, message, onlinePlayers, true);
+    }
+
+    private MentionPlan prepare(Player sender, Component message, Collection<? extends Player> onlinePlayers, boolean useCache) {
         ConfigManager config = plugin.getConfigManager();
         Component safeMessage = message == null ? Component.empty() : message;
         boolean hasPermission = sender != null && sender.hasPermission(USE_PERMISSION);
@@ -56,25 +92,19 @@ public class MentionManager {
             return new MentionPlan(safeMessage, List.of(), Set.of());
         }
 
-        Map<String, Player> playersByName = new LinkedHashMap<>();
-        for (Player player : onlinePlayers) {
-            playersByName.putIfAbsent(gg.fotia.basictool.bridge.PaperNickBridge.name("FotiaChat", player).toLowerCase(Locale.ROOT), player);
+        String text = plainText.serialize(safeMessage);
+        boolean bareNames = config.isMentionAutoDetectPlayerName();
+        if (text.isEmpty() || (!bareNames && text.indexOf('@') < 0)) {
+            return new MentionPlan(safeMessage, List.of(), Set.of());
         }
-
-        List<MentionMatcher.Match> matches = MentionMatcher.findMatches(
-                plainText.serialize(safeMessage),
-                playersByName.values().stream().map(p -> gg.fotia.basictool.bridge.PaperNickBridge.name("FotiaChat", p)).toList(),
-                config.isMentionAutoDetectPlayerName()
-        );
+        Index index = index(onlinePlayers, bareNames, useCache);
+        List<MentionMatcher.Match> matches = index.matcher().find(text);
         if (config.isDebugMode()) {
-            plugin.getLogger().info("艾特匹配结果: candidates=" + playersByName.values().stream()
-                    .map(Player::getName)
-                    .toList() + ", matches=" + matches);
+            plugin.getLogger().info("艾特匹配结果: candidates=" + index.ids().keySet() + ", matches=" + matches);
         }
         Set<UUID> mentionedPlayers = matches.stream().map(MentionMatcher.Match::playerName)
-                .map(name -> playersByName.get(name.toLowerCase(Locale.ROOT)))
-                .filter(player -> player != null)
-                .map(Player::getUniqueId)
+                .map(name -> index.ids().get(name.toLowerCase(Locale.ROOT)))
+                .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toUnmodifiableSet());
         return new MentionPlan(safeMessage, matches, mentionedPlayers);
     }
@@ -83,6 +113,12 @@ public class MentionManager {
         MentionComponentDecorator.Result decorated = MentionComponentDecorator.decorate(
                 plan.message(), plan.matches(), name -> createMentionComponent(sender, name, viewer));
         return new Result(decorated.component(), plan.mentionedPlayers());
+    }
+
+    public boolean startsWithOnlineMention(Player sender, String text, Collection<? extends Player> players) {
+        ConfigManager config = plugin.getConfigManager();
+        return config.isMentionEnabled() && sender.hasPermission(USE_PERMISSION)
+                && index(players, config.isMentionAutoDetectPlayerName(), true).matcher().startsWithMention(text);
     }
 
     public void notify(Player player) {
